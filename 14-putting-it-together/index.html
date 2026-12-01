@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Putting it together | Distributed systems</title>
+<meta name="description" content="One global service designed from the ideas in this series, a walk through its failures, and a review checklist. Part 14 of 14 in my illustrated notes on distributed systems.">
+<meta property="og:title" content="Putting it together">
+<meta property="og:description" content="One global service designed from the ideas in this series, a walk through its failures, and a review checklist.">
+<meta property="og:type" content="article">
+<meta property="og:image" content="https://mortezakiadi.github.io/Distributed-Systems-/14-putting-it-together/images/cover.png">
+<meta name="theme-color" content="#F5F7F9">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' fill='%23FFE873' transform='rotate(-7 16 16)'/%3E%3Cpath d='M9 13h13M9 18h9' stroke='%231F2A4D' stroke-width='2' stroke-linecap='round' transform='rotate(-7 16 16)'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Kalam:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<main>
+
+  <div class="wrap menu">
+    <a class="home" href="../">&larr; Distributed systems</a>
+    <nav aria-label="Parts"><a href="#summary">Summary</a><a href="https://github.com/mortezakiadi/Distributed-Systems-/tree/main/14-putting-it-together">Source on GitHub</a><a href="https://mortezakiadi.github.io/aboutme/">About me</a></nav>
+  </div>
+  <header class="wrap brief-hero">
+    <p class="kicker">Distributed systems · Part 14 of 14</p>
+    <h1>Putting it together</h1>
+    <svg class="underline" viewBox="0 0 400 22" aria-hidden="true"><path class="draw" pathLength="1" style="--d:.15s" d="M4 13 C 70 6, 150 17, 230 10 S 350 5, 396 11"/></svg>
+    <p class="lede">One global service designed from the ideas in this series, a walk through its failures, and a review checklist.</p>
+    <ul class="parts-bar" aria-label="All parts"><li><a href="../01-why-distributed-is-hard/">1. why it is hard</a></li><li><a href="../02-time-and-order/">2. time and order</a></li><li><a href="../03-failure-detection/">3. failure detection</a></li><li><a href="../04-replication/">4. replication</a></li><li><a href="../05-quorums-and-consistency/">5. quorums and consistency</a></li><li><a href="../06-consensus/">6. consensus</a></li><li><a href="../07-sharding/">7. sharding</a></li><li><a href="../08-consistent-hashing/">8. consistent hashing</a></li><li><a href="../09-distributed-transactions/">9. distributed transactions</a></li><li><a href="../10-conflicts-and-crdts/">10. conflicts and CRDTs</a></li><li><a href="../11-messaging-and-delivery/">11. messaging and delivery</a></li><li><a href="../12-resilience-patterns/">12. resilience patterns</a></li><li><a href="../13-multi-region-failover/">13. multi-region failover</a></li><li><span aria-current="page">14. putting it together</span></li></ul>
+    <div class="card cover"><img src="images/cover.png" alt="Cover" width="2400" height="1040"></div>
+  </header>
+  <section class="wrap big-idea" aria-label="The big idea"><div class="note note--yellow"><span class="note-title">The big idea</span><p>Real designs combine every idea in this series. A global profile store gives each user a home region, hashes users into many partitions, makes each partition a Raft group across zones, streams changes to a standby region and to other systems, and uses idempotency, deadlines and a witness region to stay correct when things break.</p></div></section>
+<section class="wrap chapter" id="the-design" aria-labelledby="the-design-h">
+  <div class="chapter-head"><span class="chapter-num">01</span><h2 id="the-design-h">The design</h2></div>
+  <figure class="fig"><div class="card"><img src="images/reqs.png" alt="Requirements for a global user profile store." width="2400" height="1280" loading="lazy" decoding="async"></div><figcaption><p>This last part walks through one design and names the idea from each earlier part that it uses. The service stores user profiles and settings for an app used worldwide.</p><p>The requirements are invented but typical. Writing them as numbers first is what makes the later choices clear.</p></figcaption></figure>
+  <figure class="fig"><div class="card"><img src="images/design.png" alt="The layered design: regions, shards, copies and change events." width="2400" height="1260" loading="lazy" decoding="async"></div><figcaption><p>Each user has a home region where their writes go. Inside a region, user ids are hashed into many fixed partitions, and each partition is a Raft group spread across three zones. A synchronous majority across zones means a zone can fail with no lost writes.</p><p>Each partition also streams changes asynchronously to a second region, which is the standby for that user&#x27;s data. Search, caches and analytics follow along through an outbox and a partitioned log.</p></figcaption></figure>
+</section>
+<section class="wrap chapter" id="exercising-it" aria-labelledby="exercising-it-h">
+  <div class="chapter-head"><span class="chapter-num">02</span><h2 id="exercising-it-h">Exercising it</h2></div>
+  <figure class="fig"><div class="card"><img src="images/write.png" alt="Sequence of a single write through router, Raft group and standby region." width="2400" height="1508" loading="lazy" decoding="async"></div><figcaption><p>The app sends the change with an idempotency key, so a retry after a lost reply is safe. The router hashes Alice&#x27;s id to find her partition. The Raft leader commits once a majority across zones has stored the entry, writes an outbox row in the same transaction, and replies with a version number.</p><p>The version number gives read-your-writes cheaply: a follower can serve Alice&#x27;s read once it has applied version 42. The change also streams to the standby region in the background.</p></figcaption></figure>
+  <figure class="fig"><div class="card"><img src="images/failures.png" alt="Six failures and which mechanism handles each." width="2400" height="1192" loading="lazy" decoding="async"></div><figcaption><p>Walking through failures one by one is the best test of a design. Each row should have an answer that does not involve a human waking up at 3 a.m.</p><p>The last row is why requirement 3 allows a few seconds of loss in a region failure: with asynchronous cross-region copies, the writes still in flight are lost. Losing nothing even then means synchronous cross-region writes, which adds a cross-region round trip to every write. That is a business decision, not a technical one.</p></figcaption></figure>
+</section>
+<section class="wrap chapter" id="a-checklist" aria-labelledby="a-checklist-h">
+  <div class="chapter-head"><span class="chapter-num">03</span><h2 id="a-checklist-h">A checklist</h2></div>
+  <figure class="fig"><div class="card"><img src="images/checklist.png" alt="Ten review questions mapped to the parts of the series." width="2400" height="2200" loading="lazy" decoding="async"></div><figcaption><p>Each question is a part of this series. A design that has a clear answer to all ten has thought about the failures that matter most.</p><p>Most incidents in distributed systems come back to one of these questions that nobody asked.</p></figcaption></figure>
+</section>
+  <section class="wrap big-idea" id="summary" aria-labelledby="summary-h"><div class="note note--green" style="--r:1deg"><span class="note-title" id="summary-h">Summary</span><ul><li>Start from numbers: read/write ratio, consistency needs, RPO and RTO.</li><li>Home regions plus Raft groups across zones give strong consistency without cross-region waits.</li><li>Idempotency keys and version numbers make retries and read-your-writes cheap.</li><li>Walk every failure through the design; each should have an automatic answer.</li><li>Cross-region zero data loss costs a round trip per write. That is a business choice.</li></ul></div></section>
+  <nav class="wrap pager" aria-label="More parts">
+<div><a class="note note--blue" style="--r:-1.5deg" href="../13-multi-region-failover/"><span class="note-num">&larr; Part 13</span><span class="note-title">Multi-region failover</span></a></div>
+<div class="next"><a class="note note--orange" style="--r:1.5deg" href="https://mortezakiadi.github.io/aboutme/"><span class="note-num">Done &rarr;</span><span class="note-title">More of my work</span><span class="note-cta">Visit my page</span></a></div>
+</nav>
+  <p class="wrap fine">Morteza Kiadi, 2026. All diagrams are original. <a href="https://mortezakiadi.github.io/aboutme/">More of my work</a>.</p>
+</main>
+<div class="zoom" id="zoom" role="dialog" aria-label="Diagram, full size" hidden><img alt=""></div>
+<script>
+  // Click a diagram to see it full size; click again or press Escape to close.
+  (function () {
+    var z = document.getElementById("zoom"), zi = z.querySelector("img");
+    function close() { z.classList.remove("open"); z.hidden = true; }
+    document.querySelectorAll(".fig img, .cover img").forEach(function (img) {
+      img.addEventListener("click", function () { zi.src = img.src; zi.alt = img.alt; z.hidden = false; z.classList.add("open"); });
+    });
+    z.addEventListener("click", close);
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") close(); });
+  })();
+</script>
+</body>
+</html>

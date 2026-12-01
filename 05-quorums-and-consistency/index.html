@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quorums and consistency | Distributed systems</title>
+<meta name="description" content="How many copies must agree, what a reader is allowed to see, and the trade-off CAP and PACELC describe. Part 5 of 14 in my illustrated notes on distributed systems.">
+<meta property="og:title" content="Quorums and consistency">
+<meta property="og:description" content="How many copies must agree, what a reader is allowed to see, and the trade-off CAP and PACELC describe.">
+<meta property="og:type" content="article">
+<meta property="og:image" content="https://mortezakiadi.github.io/Distributed-Systems-/05-quorums-and-consistency/images/cover.png">
+<meta name="theme-color" content="#F5F7F9">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' fill='%23FFE873' transform='rotate(-7 16 16)'/%3E%3Cpath d='M9 13h13M9 18h9' stroke='%231F2A4D' stroke-width='2' stroke-linecap='round' transform='rotate(-7 16 16)'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Kalam:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<main>
+
+  <div class="wrap menu">
+    <a class="home" href="../">&larr; Distributed systems</a>
+    <nav aria-label="Parts"><a href="#summary">Summary</a><a href="https://github.com/mortezakiadi/Distributed-Systems-/tree/main/05-quorums-and-consistency">Source on GitHub</a><a href="https://mortezakiadi.github.io/aboutme/">About me</a></nav>
+  </div>
+  <header class="wrap brief-hero">
+    <p class="kicker">Distributed systems · Part 5 of 14</p>
+    <h1>Quorums and consistency</h1>
+    <svg class="underline" viewBox="0 0 400 22" aria-hidden="true"><path class="draw" pathLength="1" style="--d:.15s" d="M4 13 C 70 6, 150 17, 230 10 S 350 5, 396 11"/></svg>
+    <p class="lede">How many copies must agree, what a reader is allowed to see, and the trade-off CAP and PACELC describe.</p>
+    <ul class="parts-bar" aria-label="All parts"><li><a href="../01-why-distributed-is-hard/">1. why it is hard</a></li><li><a href="../02-time-and-order/">2. time and order</a></li><li><a href="../03-failure-detection/">3. failure detection</a></li><li><a href="../04-replication/">4. replication</a></li><li><span aria-current="page">5. quorums and consistency</span></li><li><a href="../06-consensus/">6. consensus</a></li><li><a href="../07-sharding/">7. sharding</a></li><li><a href="../08-consistent-hashing/">8. consistent hashing</a></li><li><a href="../09-distributed-transactions/">9. distributed transactions</a></li><li><a href="../10-conflicts-and-crdts/">10. conflicts and CRDTs</a></li><li><a href="../11-messaging-and-delivery/">11. messaging and delivery</a></li><li><a href="../12-resilience-patterns/">12. resilience patterns</a></li><li><a href="../13-multi-region-failover/">13. multi-region failover</a></li><li><a href="../14-putting-it-together/">14. putting it together</a></li></ul>
+    <div class="card cover"><img src="images/cover.png" alt="Cover" width="2400" height="1040"></div>
+  </header>
+  <section class="wrap big-idea" aria-label="The big idea"><div class="note note--yellow"><span class="note-title">The big idea</span><p>In a leaderless store, writes go to W copies and reads ask R copies. If W + R is more than N, every read overlaps the latest write. A consistency model is the promise about what reads return, from linearizable down to eventual. CAP says a partition forces a choice between answering and being correct. PACELC adds that, even without a partition, correctness costs latency.</p></div></section>
+<section class="wrap chapter" id="quorum-math" aria-labelledby="quorum-math-h">
+  <div class="chapter-head"><span class="chapter-num">01</span><h2 id="quorum-math-h">Quorum math</h2></div>
+  <figure class="fig"><div class="card"><img src="images/overlap.png" alt="Read and write quorums that must overlap in at least one copy." width="2400" height="1120" loading="lazy" decoding="async"></div><figcaption><p>In a leaderless store, a client writes to all N copies and waits for W of them, then reads from R copies and keeps the newest version. If W + R is bigger than N, the read set and the write set must share at least one copy.</p><p>The Dynamo paper describes (N, R, W) = (3, 2, 2) as the common setting. It survives one copy being down for both reads and writes and still overlaps.</p></figcaption></figure>
+  <figure class="fig"><div class="card"><img src="images/nwr.png" alt="Five quorum settings and what each tolerates." width="2400" height="1100" loading="lazy" decoding="async"></div><figcaption><p>W and R are dials. Raising W makes writes safer and slower. Raising R makes reads fresher and slower. As long as W + R &gt; N, reads overlap the latest write.</p><p>Overlap is not the same as full consistency. Two writes racing each other, or a write that only partly succeeded, can still produce odd reads. Linearizable reads need extra steps, such as having the reader write back the newest value before answering.</p></figcaption></figure>
+</section>
+<section class="wrap chapter" id="repairing-copies" aria-labelledby="repairing-copies-h">
+  <div class="chapter-head"><span class="chapter-num">02</span><h2 id="repairing-copies-h">Repairing copies</h2></div>
+  <figure class="fig"><div class="card"><img src="images/repair.png" alt="Read repair, hinted handoff and anti-entropy." width="2400" height="968" loading="lazy" decoding="async"></div><figcaption><p>Copies drift apart whenever one is down or a write only partly succeeds. Leaderless stores use three repair paths to pull them back together.</p><p>Hinted handoff keeps writes available when the usual copies are unreachable, but those writes land on other machines. A read quorum of the usual copies may not see them, which is why it is called a sloppy quorum.</p></figcaption></figure>
+  <figure class="fig"><div class="card"><img src="images/merkle.png" alt="A Merkle tree comparison that skips matching branches." width="2400" height="1120" loading="lazy" decoding="async"></div><figcaption><p>Comparing two copies key by key would mean sending all the data. A Merkle tree hashes ranges of keys, then hashes those hashes, up to one root hash.</p><p>Two copies compare roots first. If they match, done. If not, they compare children and descend only into branches that differ. The work grows with the number of differences, not with the size of the data.</p></figcaption></figure>
+</section>
+<section class="wrap chapter" id="what-can-a-reader-see" aria-labelledby="what-can-a-reader-see-h">
+  <div class="chapter-head"><span class="chapter-num">03</span><h2 id="what-can-a-reader-see-h">What can a reader see?</h2></div>
+  <figure class="fig"><div class="card"><img src="images/models.png" alt="Five consistency models from linearizable to eventual." width="2400" height="1360" loading="lazy" decoding="async"></div><figcaption><p>A consistency model is the contract between storage and the code reading it: which values a read is allowed to return. Stronger models are easier to program against and cost more waiting.</p><p>Linearizable is what most people imagine a database does. Causal consistency is a useful middle: it keeps cause before effect and can still serve requests on both sides of a network split.</p></figcaption></figure>
+  <figure class="fig"><div class="card"><img src="images/cap.png" alt="The consistency or availability choice during a network partition." width="2400" height="920" loading="lazy" decoding="async"></div><figcaption><p>The CAP theorem says that during a network partition, a system must either refuse some requests or risk returning stale data. It cannot promise both.</p><p>CAP is often misread as &quot;pick two of three&quot;. Partitions are not optional, so the real choice is what to do when one happens.</p></figcaption></figure>
+  <figure class="fig"><div class="card"><img src="images/pacelc.png" alt="PACELC design choices during partitions and normal operation." width="2400" height="980" loading="lazy" decoding="async"></div><figcaption><p>Daniel Abadi&#x27;s PACELC adds the part CAP leaves out. Even with no partition, waiting for copies to agree costs latency, so every system also picks between speed and consistency on a normal day.</p><p>This is the trade-off people feel most. Partitions are rare. The extra milliseconds of waiting for a quorum happen on every request.</p></figcaption></figure>
+</section>
+  <section class="wrap big-idea" id="summary" aria-labelledby="summary-h"><div class="note note--green" style="--r:1deg"><span class="note-title" id="summary-h">Summary</span><ul><li>If W + R &gt; N, every read set overlaps every write set.</li><li>(3, 2, 2) is the common balanced setting and tolerates one copy down.</li><li>Read repair, hinted handoff and Merkle-tree anti-entropy pull copies back together.</li><li>Consistency models range from linearizable to eventual. Causal is the strongest that stays available in a split.</li><li>CAP is about partitions. PACELC adds the everyday trade between latency and consistency.</li></ul></div></section>
+  <nav class="wrap pager" aria-label="More parts">
+<div><a class="note note--blue" style="--r:-1.5deg" href="../04-replication/"><span class="note-num">&larr; Part 4</span><span class="note-title">Replication</span></a></div>
+<div class="next"><a class="note note--orange" style="--r:1.5deg" href="../06-consensus/"><span class="note-num">Part 6 &rarr;</span><span class="note-title">Consensus</span><span class="note-cta">Read it</span></a></div>
+</nav>
+  <p class="wrap fine">Morteza Kiadi, 2026. All diagrams are original. <a href="https://mortezakiadi.github.io/aboutme/">More of my work</a>.</p>
+</main>
+<div class="zoom" id="zoom" role="dialog" aria-label="Diagram, full size" hidden><img alt=""></div>
+<script>
+  // Click a diagram to see it full size; click again or press Escape to close.
+  (function () {
+    var z = document.getElementById("zoom"), zi = z.querySelector("img");
+    function close() { z.classList.remove("open"); z.hidden = true; }
+    document.querySelectorAll(".fig img, .cover img").forEach(function (img) {
+      img.addEventListener("click", function () { zi.src = img.src; zi.alt = img.alt; z.hidden = false; z.classList.add("open"); });
+    });
+    z.addEventListener("click", close);
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") close(); });
+  })();
+</script>
+</body>
+</html>

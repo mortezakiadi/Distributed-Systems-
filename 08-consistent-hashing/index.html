@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Consistent hashing | Distributed systems</title>
+<meta name="description" content="Placing keys on machines so that adding or removing one machine moves only its fair share. Part 8 of 14 in my illustrated notes on distributed systems.">
+<meta property="og:title" content="Consistent hashing">
+<meta property="og:description" content="Placing keys on machines so that adding or removing one machine moves only its fair share.">
+<meta property="og:type" content="article">
+<meta property="og:image" content="https://mortezakiadi.github.io/Distributed-Systems-/08-consistent-hashing/images/cover.png">
+<meta name="theme-color" content="#F5F7F9">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' fill='%23FFE873' transform='rotate(-7 16 16)'/%3E%3Cpath d='M9 13h13M9 18h9' stroke='%231F2A4D' stroke-width='2' stroke-linecap='round' transform='rotate(-7 16 16)'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Kalam:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<main>
+
+  <div class="wrap menu">
+    <a class="home" href="../">&larr; Distributed systems</a>
+    <nav aria-label="Parts"><a href="#summary">Summary</a><a href="https://github.com/mortezakiadi/Distributed-Systems-/tree/main/08-consistent-hashing">Source on GitHub</a><a href="https://mortezakiadi.github.io/aboutme/">About me</a></nav>
+  </div>
+  <header class="wrap brief-hero">
+    <p class="kicker">Distributed systems · Part 8 of 14</p>
+    <h1>Consistent hashing</h1>
+    <svg class="underline" viewBox="0 0 400 22" aria-hidden="true"><path class="draw" pathLength="1" style="--d:.15s" d="M4 13 C 70 6, 150 17, 230 10 S 350 5, 396 11"/></svg>
+    <p class="lede">Placing keys on machines so that adding or removing one machine moves only its fair share.</p>
+    <ul class="parts-bar" aria-label="All parts"><li><a href="../01-why-distributed-is-hard/">1. why it is hard</a></li><li><a href="../02-time-and-order/">2. time and order</a></li><li><a href="../03-failure-detection/">3. failure detection</a></li><li><a href="../04-replication/">4. replication</a></li><li><a href="../05-quorums-and-consistency/">5. quorums and consistency</a></li><li><a href="../06-consensus/">6. consensus</a></li><li><a href="../07-sharding/">7. sharding</a></li><li><span aria-current="page">8. consistent hashing</span></li><li><a href="../09-distributed-transactions/">9. distributed transactions</a></li><li><a href="../10-conflicts-and-crdts/">10. conflicts and CRDTs</a></li><li><a href="../11-messaging-and-delivery/">11. messaging and delivery</a></li><li><a href="../12-resilience-patterns/">12. resilience patterns</a></li><li><a href="../13-multi-region-failover/">13. multi-region failover</a></li><li><a href="../14-putting-it-together/">14. putting it together</a></li></ul>
+    <div class="card cover"><img src="images/cover.png" alt="Cover" width="2400" height="1040"></div>
+  </header>
+  <section class="wrap big-idea" aria-label="The big idea"><div class="note note--yellow"><span class="note-title">The big idea</span><p>With hash mod N, changing the number of machines moves most keys. Consistent hashing places machines and keys on a ring, and each key belongs to the next machine clockwise, so one new machine takes only one arc. Virtual nodes even out the load, the next few machines clockwise hold the replicas, and rendezvous and jump hashing offer the same promise in other ways.</p></div></section>
+<section class="wrap chapter" id="the-ring" aria-labelledby="the-ring-h">
+  <div class="chapter-head"><span class="chapter-num">01</span><h2 id="the-ring-h">The ring</h2></div>
+  <figure class="fig"><div class="card"><img src="images/modn.png" alt="Worked example: hash mod N moves 80% of keys when going from 4 to 5 machines." width="2400" height="1032" loading="lazy" decoding="async"></div><figcaption><p>The obvious way to pick a machine is hash(key) mod N. It spreads keys evenly, but changing N moves almost every key, which for a cache means almost every lookup misses at once.</p><p>Consistent hashing was introduced in 1997 for web caches to fix exactly this. Adding or removing one machine should move only the keys that machine gains or loses.</p></figcaption></figure>
+  <figure class="fig"><div class="card"><img src="images/ring.png" alt="A hash ring with three machines and five keys." width="2400" height="1200" loading="lazy" decoding="async"></div><figcaption><p>Map the hash space onto a circle. Place each machine at the hash of its name. Each key goes to the first machine found walking clockwise from the key&#x27;s own hash.</p><p>No table of keys is needed. Anyone who knows the machine positions can compute where any key lives.</p></figcaption></figure>
+  <figure class="fig"><div class="card"><img src="images/add.png" alt="Adding a machine to the ring moves only the keys on one arc." width="2400" height="1200" loading="lazy" decoding="async"></div><figcaption><p>A new machine takes over the arc between itself and the machine before it. Every other key stays put. Removing a machine hands its arc to the next one clockwise.</p><p>The simulation in the figure places 100,000 random keys on a ring with 100 virtual nodes per machine and counts how many change owner when an 11th machine joins.</p></figcaption></figure>
+</section>
+<section class="wrap chapter" id="even-load-and-replicas" aria-labelledby="even-load-and-replicas-h">
+  <div class="chapter-head"><span class="chapter-num">02</span><h2 id="even-load-and-replicas-h">Even load and replicas</h2></div>
+  <figure class="fig"><div class="card"><img src="images/vnodes.png" alt="Simulated load on the busiest machine with 1, 10, 100 and 1,000 virtual nodes." width="2400" height="1104" loading="lazy" decoding="async"></div><figcaption><p>With one point per machine, the arcs are random lengths, so some machines get far more keys than others. The fix is to give each machine many points on the ring, called virtual nodes.</p><p>These numbers come from a simulation run while building this page, with MD5 as the hash. More virtual nodes give a more even spread, at the cost of a bigger ring to store. Virtual nodes also let a stronger machine take more points and so more load.</p></figcaption></figure>
+  <figure class="fig"><div class="card"><img src="images/replicas.png" alt="Placing three replicas on the next three machines clockwise." width="2400" height="1200" loading="lazy" decoding="async"></div><figcaption><p>Dynamo-style stores combine the ring with replication: a key&#x27;s copies go to the next N different machines clockwise. That list also says who to try next when a copy is down, which is where hinted handoff from <a href="../05-quorums-and-consistency/">Part 5</a> sends writes.</p><p>Placement can also skip machines in the same rack or zone, so the N copies never share one failure.</p></figcaption></figure>
+</section>
+<section class="wrap chapter" id="other-schemes" aria-labelledby="other-schemes-h">
+  <div class="chapter-head"><span class="chapter-num">03</span><h2 id="other-schemes-h">Other schemes</h2></div>
+  <figure class="fig"><div class="card"><img src="images/others.png" alt="Ring, rendezvous, jump hash and bounded-load consistent hashing." width="2400" height="1020" loading="lazy" decoding="async"></div><figcaption><p>The ring is one of several schemes with the same promise. Rendezvous hashing, from 1996, has every client score every machine for each key and pick the highest. Jump consistent hash, published by Google engineers in 2014, uses almost no memory but only works when machines are numbered and are added or removed at the end.</p><p>Consistent hashing with bounded loads adds a capacity cap, so a machine that is already full passes keys on to the next one. It targets the uneven load that plain consistent hashing still allows.</p></figcaption></figure>
+</section>
+  <section class="wrap big-idea" id="summary" aria-labelledby="summary-h"><div class="note note--green" style="--r:1deg"><span class="note-title" id="summary-h">Summary</span><ul><li>Hash mod N moves about 80% of keys going from 4 to 5 machines.</li><li>On a ring, a key belongs to the next machine clockwise; a new machine takes one arc.</li><li>In simulation, 10 → 11 machines moved 9.0% of keys, close to the 1/11 ideal of 9.1%.</li><li>In simulation, virtual nodes brought the busiest machine from 3.9× to 1.06× average load.</li><li>Replicas go to the next N distinct machines clockwise, ideally in different zones.</li></ul></div></section>
+  <nav class="wrap pager" aria-label="More parts">
+<div><a class="note note--blue" style="--r:-1.5deg" href="../07-sharding/"><span class="note-num">&larr; Part 7</span><span class="note-title">Sharding</span></a></div>
+<div class="next"><a class="note note--orange" style="--r:1.5deg" href="../09-distributed-transactions/"><span class="note-num">Part 9 &rarr;</span><span class="note-title">Distributed transactions</span><span class="note-cta">Read it</span></a></div>
+</nav>
+  <p class="wrap fine">Morteza Kiadi, 2026. All diagrams are original. <a href="https://mortezakiadi.github.io/aboutme/">More of my work</a>.</p>
+</main>
+<div class="zoom" id="zoom" role="dialog" aria-label="Diagram, full size" hidden><img alt=""></div>
+<script>
+  // Click a diagram to see it full size; click again or press Escape to close.
+  (function () {
+    var z = document.getElementById("zoom"), zi = z.querySelector("img");
+    function close() { z.classList.remove("open"); z.hidden = true; }
+    document.querySelectorAll(".fig img, .cover img").forEach(function (img) {
+      img.addEventListener("click", function () { zi.src = img.src; zi.alt = img.alt; z.hidden = false; z.classList.add("open"); });
+    });
+    z.addEventListener("click", close);
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") close(); });
+  })();
+</script>
+</body>
+</html>

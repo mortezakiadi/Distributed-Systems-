@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Distributed transactions | Distributed systems</title>
+<meta name="description" content="Making a change that spans several machines all-or-nothing: two-phase commit, sagas and the outbox. Part 9 of 14 in my illustrated notes on distributed systems.">
+<meta property="og:title" content="Distributed transactions">
+<meta property="og:description" content="Making a change that spans several machines all-or-nothing: two-phase commit, sagas and the outbox.">
+<meta property="og:type" content="article">
+<meta property="og:image" content="https://mortezakiadi.github.io/Distributed-Systems-/09-distributed-transactions/images/cover.png">
+<meta name="theme-color" content="#F5F7F9">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' fill='%23FFE873' transform='rotate(-7 16 16)'/%3E%3Cpath d='M9 13h13M9 18h9' stroke='%231F2A4D' stroke-width='2' stroke-linecap='round' transform='rotate(-7 16 16)'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Kalam:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<main>
+
+  <div class="wrap menu">
+    <a class="home" href="../">&larr; Distributed systems</a>
+    <nav aria-label="Parts"><a href="#summary">Summary</a><a href="https://github.com/mortezakiadi/Distributed-Systems-/tree/main/09-distributed-transactions">Source on GitHub</a><a href="https://mortezakiadi.github.io/aboutme/">About me</a></nav>
+  </div>
+  <header class="wrap brief-hero">
+    <p class="kicker">Distributed systems · Part 9 of 14</p>
+    <h1>Distributed transactions</h1>
+    <svg class="underline" viewBox="0 0 400 22" aria-hidden="true"><path class="draw" pathLength="1" style="--d:.15s" d="M4 13 C 70 6, 150 17, 230 10 S 350 5, 396 11"/></svg>
+    <p class="lede">Making a change that spans several machines all-or-nothing: two-phase commit, sagas and the outbox.</p>
+    <ul class="parts-bar" aria-label="All parts"><li><a href="../01-why-distributed-is-hard/">1. why it is hard</a></li><li><a href="../02-time-and-order/">2. time and order</a></li><li><a href="../03-failure-detection/">3. failure detection</a></li><li><a href="../04-replication/">4. replication</a></li><li><a href="../05-quorums-and-consistency/">5. quorums and consistency</a></li><li><a href="../06-consensus/">6. consensus</a></li><li><a href="../07-sharding/">7. sharding</a></li><li><a href="../08-consistent-hashing/">8. consistent hashing</a></li><li><span aria-current="page">9. distributed transactions</span></li><li><a href="../10-conflicts-and-crdts/">10. conflicts and CRDTs</a></li><li><a href="../11-messaging-and-delivery/">11. messaging and delivery</a></li><li><a href="../12-resilience-patterns/">12. resilience patterns</a></li><li><a href="../13-multi-region-failover/">13. multi-region failover</a></li><li><a href="../14-putting-it-together/">14. putting it together</a></li></ul>
+    <div class="card cover"><img src="images/cover.png" alt="Cover" width="2400" height="1040"></div>
+  </header>
+  <section class="wrap big-idea" aria-label="The big idea"><div class="note note--yellow"><span class="note-title">The big idea</span><p>When one change touches several machines, each can only promise its own part. Two-phase commit collects promises then announces the outcome, and it blocks if the coordinator dies, so real systems put coordinator and shards on consensus. Across services, sagas run local steps with undo actions, and the outbox pattern ties a database write to an event.</p></div></section>
+<section class="wrap chapter" id="two-phase-commit" aria-labelledby="two-phase-commit-h">
+  <div class="chapter-head"><span class="chapter-num">01</span><h2 id="two-phase-commit-h">Two-phase commit</h2></div>
+  <figure class="fig"><div class="card"><img src="images/problem.png" alt="A transfer across two shards and its three possible outcomes." width="2400" height="880" loading="lazy" decoding="async"></div><figcaption><p>On one database, a transaction makes several changes all-or-nothing. When the changes live on different machines, each machine can only promise its own part.</p><p>A distributed transaction is any protocol that makes the third outcome impossible, or at least invisible and fixed quickly.</p></figcaption></figure>
+  <figure class="fig"><div class="card"><img src="images/2pc.png" alt="Sequence of a successful two-phase commit." width="2400" height="1600" loading="lazy" decoding="async"></div><figcaption><p>In phase 1, each participant does the work, locks the rows, saves everything to disk and votes yes. A yes is a promise: &quot;I can commit, whatever happens to me.&quot; In phase 2, if every vote was yes, the coordinator records the decision and tells everyone to commit.</p><p>Any no vote, or a timeout in phase 1, makes the coordinator abort everywhere. The decision point is the moment the coordinator writes COMMIT to its own disk.</p></figcaption></figure>
+  <figure class="fig"><div class="card"><img src="images/stuck.png" alt="Two-phase commit blocking after a coordinator crash." width="2400" height="1276" loading="lazy" decoding="async"></div><figcaption><p>After voting yes, a participant may not change its mind, because the coordinator might already have decided to commit. If the coordinator disappears, participants hold their locks and wait.</p><p>That blocking is the classic weakness of 2PC. Three-phase commit tries to avoid it but assumes network delays are bounded, which <a href="../01-why-distributed-is-hard/">Part 1</a> showed is not true, so it is rarely used. The practical fix is to make the coordinator itself fault tolerant.</p></figcaption></figure>
+</section>
+<section class="wrap chapter" id="2pc-in-real-databases" aria-labelledby="2pc-in-real-databases-h">
+  <div class="chapter-head"><span class="chapter-num">02</span><h2 id="2pc-in-real-databases-h">2PC in real databases</h2></div>
+  <figure class="fig"><div class="card"><img src="images/safe-2pc.png" alt="Consensus-backed coordinators, participants and timestamped snapshots." width="2400" height="1000" loading="lazy" decoding="async"></div><figcaption><p>Databases like Spanner, CockroachDB and YugabyteDB run 2PC across shards, where each shard is a consensus group. A crashed machine is replaced within its group, so nobody stays in doubt for long.</p><p>Commit timestamps, from <a href="../02-time-and-order/">Part 2</a>, let read-only queries see a consistent snapshot across shards without blocking writers.</p></figcaption></figure>
+  <figure class="fig"><div class="card"><img src="images/cost.png" alt="Worked latency for a cross-shard transaction." width="2400" height="1032" loading="lazy" decoding="async"></div><figcaption><p>Each phase is at least one round of consensus writes, so a distributed transaction costs about twice a single-shard write, plus lock time that blocks other writers to the same rows.</p><p>The 2 ms figure is an illustrative in-region number. The cheapest distributed transaction is the one you avoid by putting data that changes together on the same shard.</p></figcaption></figure>
+</section>
+<section class="wrap chapter" id="across-services" aria-labelledby="across-services-h">
+  <div class="chapter-head"><span class="chapter-num">03</span><h2 id="across-services-h">Across services</h2></div>
+  <figure class="fig"><div class="card"><img src="images/saga.png" alt="A saga with compensating steps after the third step fails." width="2400" height="960" loading="lazy" decoding="async"></div><figcaption><p>When the steps live in different services, often run by different teams, 2PC&#x27;s locks are not practical. A saga runs each step as its own local transaction and defines a compensating action that undoes it.</p><p>If a later step fails, the saga runs the undo actions in reverse order. The result is all-or-nothing in the end, but not isolated: another user may see the flight booked before it is cancelled.</p></figcaption></figure>
+  <figure class="fig"><div class="card"><img src="images/drive.png" alt="Orchestrated and choreographed sagas." width="2400" height="880" loading="lazy" decoding="async"></div><figcaption><p>With orchestration, the saga&#x27;s state lives in one place, which makes retries and timeouts easier to reason about. Workflow engines such as AWS Step Functions or Temporal are built for this.</p><p>Choreography avoids a central service but makes it hard to answer &quot;where is this order now?&quot;. Most teams start with orchestration for anything with more than two or three steps.</p></figcaption></figure>
+  <figure class="fig"><div class="card"><img src="images/outbox.png" alt="The transactional outbox pattern." width="2400" height="960" loading="lazy" decoding="async"></div><figcaption><p>A service often needs to change its database and tell others about it. Doing those as two steps fails when the service crashes in between. The outbox pattern writes the event into the same database, in the same transaction, then publishes it afterwards.</p><p>The relay retries until the queue confirms, so events are delivered at least once. <a href="../11-messaging-and-delivery/">Part 11</a> explains why consumers must then handle duplicates.</p></figcaption></figure>
+</section>
+  <section class="wrap big-idea" id="summary" aria-labelledby="summary-h"><div class="note note--green" style="--r:1deg"><span class="note-title" id="summary-h">Summary</span><ul><li>A yes vote in 2PC is a promise a participant cannot take back.</li><li>If the coordinator dies after the votes, participants block with locks held.</li><li>Modern databases make coordinator and shards consensus groups so 2PC finishes.</li><li>Sagas trade isolation for loose coupling: local steps plus undo actions.</li><li>The outbox writes data and event in one local transaction, then publishes at least once.</li></ul></div></section>
+  <nav class="wrap pager" aria-label="More parts">
+<div><a class="note note--blue" style="--r:-1.5deg" href="../08-consistent-hashing/"><span class="note-num">&larr; Part 8</span><span class="note-title">Consistent hashing</span></a></div>
+<div class="next"><a class="note note--orange" style="--r:1.5deg" href="../10-conflicts-and-crdts/"><span class="note-num">Part 10 &rarr;</span><span class="note-title">Conflicts and CRDTs</span><span class="note-cta">Read it</span></a></div>
+</nav>
+  <p class="wrap fine">Morteza Kiadi, 2026. All diagrams are original. <a href="https://mortezakiadi.github.io/aboutme/">More of my work</a>.</p>
+</main>
+<div class="zoom" id="zoom" role="dialog" aria-label="Diagram, full size" hidden><img alt=""></div>
+<script>
+  // Click a diagram to see it full size; click again or press Escape to close.
+  (function () {
+    var z = document.getElementById("zoom"), zi = z.querySelector("img");
+    function close() { z.classList.remove("open"); z.hidden = true; }
+    document.querySelectorAll(".fig img, .cover img").forEach(function (img) {
+      img.addEventListener("click", function () { zi.src = img.src; zi.alt = img.alt; z.hidden = false; z.classList.add("open"); });
+    });
+    z.addEventListener("click", close);
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") close(); });
+  })();
+</script>
+</body>
+</html>

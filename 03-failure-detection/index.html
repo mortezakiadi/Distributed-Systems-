@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Failure detection and membership | Distributed systems</title>
+<meta name="description" content="Heartbeats, suspicion scores, gossip and leases: how a cluster decides who is alive, and how to stop a node that is wrong about it. Part 3 of 14 in my illustrated notes on distributed systems.">
+<meta property="og:title" content="Failure detection and membership">
+<meta property="og:description" content="Heartbeats, suspicion scores, gossip and leases: how a cluster decides who is alive, and how to stop a node that is wrong about it.">
+<meta property="og:type" content="article">
+<meta property="og:image" content="https://mortezakiadi.github.io/Distributed-Systems-/03-failure-detection/images/cover.png">
+<meta name="theme-color" content="#F5F7F9">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' fill='%23FFE873' transform='rotate(-7 16 16)'/%3E%3Cpath d='M9 13h13M9 18h9' stroke='%231F2A4D' stroke-width='2' stroke-linecap='round' transform='rotate(-7 16 16)'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Kalam:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<main>
+
+  <div class="wrap menu">
+    <a class="home" href="../">&larr; Distributed systems</a>
+    <nav aria-label="Parts"><a href="#summary">Summary</a><a href="https://github.com/mortezakiadi/Distributed-Systems-/tree/main/03-failure-detection">Source on GitHub</a><a href="https://mortezakiadi.github.io/aboutme/">About me</a></nav>
+  </div>
+  <header class="wrap brief-hero">
+    <p class="kicker">Distributed systems · Part 3 of 14</p>
+    <h1>Failure detection and membership</h1>
+    <svg class="underline" viewBox="0 0 400 22" aria-hidden="true"><path class="draw" pathLength="1" style="--d:.15s" d="M4 13 C 70 6, 150 17, 230 10 S 350 5, 396 11"/></svg>
+    <p class="lede">Heartbeats, suspicion scores, gossip and leases: how a cluster decides who is alive, and how to stop a node that is wrong about it.</p>
+    <ul class="parts-bar" aria-label="All parts"><li><a href="../01-why-distributed-is-hard/">1. why it is hard</a></li><li><a href="../02-time-and-order/">2. time and order</a></li><li><span aria-current="page">3. failure detection</span></li><li><a href="../04-replication/">4. replication</a></li><li><a href="../05-quorums-and-consistency/">5. quorums and consistency</a></li><li><a href="../06-consensus/">6. consensus</a></li><li><a href="../07-sharding/">7. sharding</a></li><li><a href="../08-consistent-hashing/">8. consistent hashing</a></li><li><a href="../09-distributed-transactions/">9. distributed transactions</a></li><li><a href="../10-conflicts-and-crdts/">10. conflicts and CRDTs</a></li><li><a href="../11-messaging-and-delivery/">11. messaging and delivery</a></li><li><a href="../12-resilience-patterns/">12. resilience patterns</a></li><li><a href="../13-multi-region-failover/">13. multi-region failover</a></li><li><a href="../14-putting-it-together/">14. putting it together</a></li></ul>
+    <div class="card cover"><img src="images/cover.png" alt="Cover" width="2400" height="1040"></div>
+  </header>
+  <section class="wrap big-idea" aria-label="The big idea"><div class="note note--yellow"><span class="note-title">The big idea</span><p>Since nobody can tell slow from dead, failure detection is about good guesses and safe mistakes. Adaptive detectors like phi accrual tune their own timeout, gossip spreads the verdict without a central server, and SWIM checks through other nodes before blaming one. A node can still wrongly think it is in charge, so storage should check fencing tokens.</p></div></section>
+<section class="wrap chapter" id="is-it-alive" aria-labelledby="is-it-alive-h">
+  <div class="chapter-head"><span class="chapter-num">01</span><h2 id="is-it-alive-h">Is it alive?</h2></div>
+  <figure class="fig"><div class="card"><img src="images/heartbeat.png" alt="Timeline of heartbeats, a crash and a timeout verdict." width="2400" height="1008" loading="lazy" decoding="async"></div><figcaption><p>The simplest failure detector: every node sends &quot;I&#x27;m alive&quot; on a schedule, and peers suspect it after a set time of silence.</p><p>A fixed timeout has the problem from <a href="../01-why-distributed-is-hard/">Part 1</a>. On a quiet network 3 seconds is too slow. During a garbage-collection pause or a busy minute it is too fast, and healthy nodes get kicked out.</p></figcaption></figure>
+  <figure class="fig"><div class="card"><img src="images/phi.png" alt="Phi accrual suspicion rising with time since the last heartbeat, crossing 8 at about 18 seconds." width="2400" height="1200" loading="lazy" decoding="async"></div><figcaption><p>The phi accrual detector does not answer alive or dead. It records how heartbeats usually arrive and turns the current silence into a suspicion score called phi.</p><p>Cassandra models the gap between heartbeats as an exponential distribution. With a 1 second average gap, the chance of waiting t seconds is e^(-t), so phi = t ÷ ln 10 ≈ 0.43 t. It crosses Cassandra&#x27;s default threshold of 8 after about 18.4 seconds. A noisier network raises the average gap and the detector waits longer on its own.</p></figcaption></figure>
+</section>
+<section class="wrap chapter" id="spreading-the-news" aria-labelledby="spreading-the-news-h">
+  <div class="chapter-head"><span class="chapter-num">02</span><h2 id="spreading-the-news-h">Spreading the news</h2></div>
+  <figure class="fig"><div class="card"><img src="images/gossip.png" alt="Rounds needed for gossip to reach all nodes at different cluster sizes." width="2400" height="1104" loading="lazy" decoding="async"></div><figcaption><p>With gossip, nodes pass membership news to a few random peers each round, and those peers pass it on. Like a rumor, the number who know roughly doubles every round.</p><p>The cost per node stays flat no matter how big the cluster gets, and there is no central server to fail. The price is that news is eventually known, not instantly known, so for a few rounds different nodes have different views of who is alive.</p></figcaption></figure>
+  <figure class="fig"><div class="card"><img src="images/swim.png" alt="SWIM indirect probing through helper nodes." width="2400" height="1392" loading="lazy" decoding="async"></div><figcaption><p>SWIM, a protocol from 2002, checks one random peer per round. If that peer does not answer, it asks a few other nodes to try, which separates a broken link from a dead node.</p><p>Suspected nodes get a grace period to prove they are alive before being removed, and the verdicts spread by gossip. HashiCorp&#x27;s memberlist, used by Consul, is built on this idea.</p></figcaption></figure>
+</section>
+<section class="wrap chapter" id="leases-and-fencing" aria-labelledby="leases-and-fencing-h">
+  <div class="chapter-head"><span class="chapter-num">03</span><h2 id="leases-and-fencing-h">Leases and fencing</h2></div>
+  <figure class="fig"><div class="card"><img src="images/lease-bad.png" alt="A paused client writes after its lease expired." width="2400" height="1508" loading="lazy" decoding="async"></div><figcaption><p>A lease is a lock with an expiry date, so a crashed holder cannot block others forever. The trap is a holder that is paused, not crashed. It wakes up, still believes it holds the lease, and writes.</p><p>No timeout fixes this, because the paused process cannot notice time passing. The storage has to protect itself.</p></figcaption></figure>
+  <figure class="fig"><div class="card"><img src="images/fencing.png" alt="Fencing tokens let storage reject a stale lease holder." width="2400" height="1312" loading="lazy" decoding="async"></div><figcaption><p>The lock service hands out a number that goes up with every new lease. Storage rejects any write carrying a smaller number than one it has already accepted.</p><p>Consensus-backed lock services such as ZooKeeper and etcd expose numbers that work as fencing tokens. The same trick protects a database after a <a href="../13-multi-region-failover/">failover</a>: the old primary&#x27;s term number is lower, so its late writes are refused.</p></figcaption></figure>
+</section>
+  <section class="wrap big-idea" id="summary" aria-labelledby="summary-h"><div class="note note--green" style="--r:1deg"><span class="note-title" id="summary-h">Summary</span><ul><li>A fixed timeout is either too fast or too slow at some point.</li><li>Phi accrual turns silence into a suspicion score and adapts to the network.</li><li>Gossip reaches every node in about log₂ N rounds with flat cost per node.</li><li>SWIM asks other nodes to check before declaring one dead.</li><li>Leases expire, but a paused holder can still write. Fencing tokens let storage refuse it.</li></ul></div></section>
+  <nav class="wrap pager" aria-label="More parts">
+<div><a class="note note--blue" style="--r:-1.5deg" href="../02-time-and-order/"><span class="note-num">&larr; Part 2</span><span class="note-title">Time and order</span></a></div>
+<div class="next"><a class="note note--orange" style="--r:1.5deg" href="../04-replication/"><span class="note-num">Part 4 &rarr;</span><span class="note-title">Replication</span><span class="note-cta">Read it</span></a></div>
+</nav>
+  <p class="wrap fine">Morteza Kiadi, 2026. All diagrams are original. <a href="https://mortezakiadi.github.io/aboutme/">More of my work</a>.</p>
+</main>
+<div class="zoom" id="zoom" role="dialog" aria-label="Diagram, full size" hidden><img alt=""></div>
+<script>
+  // Click a diagram to see it full size; click again or press Escape to close.
+  (function () {
+    var z = document.getElementById("zoom"), zi = z.querySelector("img");
+    function close() { z.classList.remove("open"); z.hidden = true; }
+    document.querySelectorAll(".fig img, .cover img").forEach(function (img) {
+      img.addEventListener("click", function () { zi.src = img.src; zi.alt = img.alt; z.hidden = false; z.classList.add("open"); });
+    });
+    z.addEventListener("click", close);
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") close(); });
+  })();
+</script>
+</body>
+</html>

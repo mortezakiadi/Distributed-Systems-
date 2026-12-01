@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Resilience patterns | Distributed systems</title>
+<meta name="description" content="Deadlines, retries with backoff and jitter, circuit breakers, hedged requests and load shedding. Part 12 of 14 in my illustrated notes on distributed systems.">
+<meta property="og:title" content="Resilience patterns">
+<meta property="og:description" content="Deadlines, retries with backoff and jitter, circuit breakers, hedged requests and load shedding.">
+<meta property="og:type" content="article">
+<meta property="og:image" content="https://mortezakiadi.github.io/Distributed-Systems-/12-resilience-patterns/images/cover.png">
+<meta name="theme-color" content="#F5F7F9">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' fill='%23FFE873' transform='rotate(-7 16 16)'/%3E%3Cpath d='M9 13h13M9 18h9' stroke='%231F2A4D' stroke-width='2' stroke-linecap='round' transform='rotate(-7 16 16)'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Kalam:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<main>
+
+  <div class="wrap menu">
+    <a class="home" href="../">&larr; Distributed systems</a>
+    <nav aria-label="Parts"><a href="#summary">Summary</a><a href="https://github.com/mortezakiadi/Distributed-Systems-/tree/main/12-resilience-patterns">Source on GitHub</a><a href="https://mortezakiadi.github.io/aboutme/">About me</a></nav>
+  </div>
+  <header class="wrap brief-hero">
+    <p class="kicker">Distributed systems · Part 12 of 14</p>
+    <h1>Resilience patterns</h1>
+    <svg class="underline" viewBox="0 0 400 22" aria-hidden="true"><path class="draw" pathLength="1" style="--d:.15s" d="M4 13 C 70 6, 150 17, 230 10 S 350 5, 396 11"/></svg>
+    <p class="lede">Deadlines, retries with backoff and jitter, circuit breakers, hedged requests and load shedding.</p>
+    <ul class="parts-bar" aria-label="All parts"><li><a href="../01-why-distributed-is-hard/">1. why it is hard</a></li><li><a href="../02-time-and-order/">2. time and order</a></li><li><a href="../03-failure-detection/">3. failure detection</a></li><li><a href="../04-replication/">4. replication</a></li><li><a href="../05-quorums-and-consistency/">5. quorums and consistency</a></li><li><a href="../06-consensus/">6. consensus</a></li><li><a href="../07-sharding/">7. sharding</a></li><li><a href="../08-consistent-hashing/">8. consistent hashing</a></li><li><a href="../09-distributed-transactions/">9. distributed transactions</a></li><li><a href="../10-conflicts-and-crdts/">10. conflicts and CRDTs</a></li><li><a href="../11-messaging-and-delivery/">11. messaging and delivery</a></li><li><span aria-current="page">12. resilience patterns</span></li><li><a href="../13-multi-region-failover/">13. multi-region failover</a></li><li><a href="../14-putting-it-together/">14. putting it together</a></li></ul>
+    <div class="card cover"><img src="images/cover.png" alt="Cover" width="2400" height="1040"></div>
+  </header>
+  <section class="wrap big-idea" aria-label="The big idea"><div class="note note--yellow"><span class="note-title">The big idea</span><p>Most outages grow from slowness, not crashes. Pass a deadline down the call chain so work stops when the user has gone. Retry at one layer, with exponential backoff and jitter, so retries do not multiply into a storm. Circuit breakers fail fast on a broken dependency. Hedged requests cut tail latency. Load shedding and bounded queues keep overload from spreading.</p></div></section>
+<section class="wrap chapter" id="timeouts-and-retries" aria-labelledby="timeouts-and-retries-h">
+  <div class="chapter-head"><span class="chapter-num">01</span><h2 id="timeouts-and-retries-h">Timeouts and retries</h2></div>
+  <figure class="fig"><div class="card"><img src="images/deadline.png" alt="Propagating a deadline through a call chain." width="2400" height="960" loading="lazy" decoding="async"></div><figcaption><p>Each service sets a timeout on its calls, but fixed timeouts at every layer do not add up. Passing the remaining time along, as gRPC deadlines do, lets every layer stop when the answer is no longer useful.</p><p>Work done after the caller gave up is pure waste, and under load that waste is what turns slowness into an outage.</p></figcaption></figure>
+  <figure class="fig"><div class="card"><img src="images/storm.png" alt="Worked example of retry amplification across three layers." width="2400" height="1032" loading="lazy" decoding="async"></div><figcaption><p>Retries help with brief, random failures. When the bottom layer is overloaded, retries at every layer multiply the load on exactly the part that is already failing.</p><p>Rules that stop the storm: retry at one layer only, cap the attempts, and use a retry budget, for example retries may add at most 10% to normal traffic.</p></figcaption></figure>
+</section>
+<section class="wrap chapter" id="retrying-politely" aria-labelledby="retrying-politely-h">
+  <div class="chapter-head"><span class="chapter-num">02</span><h2 id="retrying-politely-h">Retrying politely</h2></div>
+  <figure class="fig"><div class="card"><img src="images/backoff.png" alt="Backoff bounds per attempt with full jitter." width="2400" height="1100" loading="lazy" decoding="async"></div><figcaption><p>Exponential backoff doubles the wait after each failure, so a struggling server gets more breathing room. Jitter picks a random wait up to that bound.</p><p>Marc Brooker&#x27;s AWS Architecture Blog post on backoff and jitter showed why the randomness matters, and AWS SDKs now use backoff with jitter in their standard retry mode.</p></figcaption></figure>
+  <figure class="fig"><div class="card"><img src="images/jitter.png" alt="Synchronized retries versus jittered retries over time." width="2400" height="784" loading="lazy" decoding="async"></div><figcaption><p>Without jitter, every client that failed together waits the same time and retries together, so the server sees the same spike again and again.</p><p>With jitter, the same retries arrive spread across the window, and the server can serve them.</p></figcaption></figure>
+  <figure class="fig"><div class="card"><img src="images/breaker.png" alt="Closed, open and half-open circuit breaker states." width="2400" height="960" loading="lazy" decoding="async"></div><figcaption><p>A circuit breaker sits in front of a dependency. When failures pass a threshold, it opens and fails calls at once instead of waiting on timeouts, which saves threads and gives the dependency time to recover.</p><p>Failing fast is only useful with a fallback: a cached answer, a simpler response, or a clear error the caller can handle.</p></figcaption></figure>
+</section>
+<section class="wrap chapter" id="slowness-and-overload" aria-labelledby="slowness-and-overload-h">
+  <div class="chapter-head"><span class="chapter-num">03</span><h2 id="slowness-and-overload-h">Slowness and overload</h2></div>
+  <figure class="fig"><div class="card"><img src="images/tail.png" alt="Share of fan-out requests that hit a slow server." width="2400" height="1104" loading="lazy" decoding="async"></div><figcaption><p>A request that waits for many servers is as slow as the slowest one. If each server has a 1% chance of being slow, a request touching 100 of them hits a slow one 63% of the time.</p><p>Jeff Dean and Luiz Barroso described this in &quot;The Tail at Scale&quot;. One fix is a hedged request: if a reply has not come back by about the 95th-percentile time, send a second copy to another replica and use whichever answers first.</p></figcaption></figure>
+  <figure class="fig"><div class="card"><img src="images/overload.png" alt="Bulkheads, load shedding, backpressure and rate limits." width="2400" height="1164" loading="lazy" decoding="async"></div><figcaption><p>An overloaded service that accepts everything gets slower for everyone, then times out for everyone. Throwing away some work early is kinder than failing all of it late.</p><p>Every queue in the system should have a limit. An unbounded queue turns a short overload into minutes of stale work after the overload is over.</p></figcaption></figure>
+</section>
+  <section class="wrap big-idea" id="summary" aria-labelledby="summary-h"><div class="note note--green" style="--r:1deg"><span class="note-title" id="summary-h">Summary</span><ul><li>Pass the remaining time down the call chain, not a fixed timeout at every hop.</li><li>Retries at three layers can turn one request into 27.</li><li>Exponential backoff with full jitter spreads retries out so they can succeed.</li><li>With 1% slow servers and fan-out of 100, 63% of requests are slow. Hedge them.</li><li>Shed load early and bound every queue.</li></ul></div></section>
+  <nav class="wrap pager" aria-label="More parts">
+<div><a class="note note--blue" style="--r:-1.5deg" href="../11-messaging-and-delivery/"><span class="note-num">&larr; Part 11</span><span class="note-title">Messaging and delivery</span></a></div>
+<div class="next"><a class="note note--orange" style="--r:1.5deg" href="../13-multi-region-failover/"><span class="note-num">Part 13 &rarr;</span><span class="note-title">Multi-region failover</span><span class="note-cta">Read it</span></a></div>
+</nav>
+  <p class="wrap fine">Morteza Kiadi, 2026. All diagrams are original. <a href="https://mortezakiadi.github.io/aboutme/">More of my work</a>.</p>
+</main>
+<div class="zoom" id="zoom" role="dialog" aria-label="Diagram, full size" hidden><img alt=""></div>
+<script>
+  // Click a diagram to see it full size; click again or press Escape to close.
+  (function () {
+    var z = document.getElementById("zoom"), zi = z.querySelector("img");
+    function close() { z.classList.remove("open"); z.hidden = true; }
+    document.querySelectorAll(".fig img, .cover img").forEach(function (img) {
+      img.addEventListener("click", function () { zi.src = img.src; zi.alt = img.alt; z.hidden = false; z.classList.add("open"); });
+    });
+    z.addEventListener("click", close);
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") close(); });
+  })();
+</script>
+</body>
+</html>

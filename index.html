@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Distributed systems | Morteza Kiadi</title>
+<meta name="description" content="My illustrated notes on distributed systems: replication, quorums, consensus, sharding, consistent hashing, distributed transactions, CRDTs, messaging, resilience and multi-region failover. 14 parts, 96 original diagrams.">
+<meta property="og:title" content="Distributed systems">
+<meta property="og:description" content="Picture-led guides on the ideas every large system is built on.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://mortezakiadi.github.io/Distributed-Systems-/01-why-distributed-is-hard/images/cover.png">
+<meta name="theme-color" content="#F5F7F9">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' fill='%23FFE873' transform='rotate(-7 16 16)'/%3E%3Cpath d='M9 13h13M9 18h9' stroke='%231F2A4D' stroke-width='2' stroke-linecap='round' transform='rotate(-7 16 16)'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Kalam:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<main>
+
+  <div class="wrap menu">
+    <a class="home" href="https://mortezakiadi.github.io/aboutme/">&larr; Morteza Kiadi</a>
+    <nav aria-label="On this page">
+      <a href="#foundations">Foundations</a><a href="#replicating">Replicating data</a><a href="#splitting">Splitting data</a><a href="#coordinating">Coordinating work</a><a href="#surviving">Surviving failure</a>
+      <a href="#about">About</a>
+    </nav>
+  </div>
+  <header class="wrap hero">
+    <div>
+      <p class="kicker">An illustrated guide series</p>
+      <h1><span>Distributed</span><span>systems</span></h1>
+      <svg class="underline" viewBox="0 0 400 22" aria-hidden="true"><path class="draw" pathLength="1" style="--d:.15s" d="M4 13 C 70 6, 150 17, 230 10 S 350 5, 396 11"/></svg>
+      <p class="lede">Every large system is a group of machines that cannot fully trust the network, the clock or each other.</p>
+      <p class="bio">14 short guides on how such systems still give correct answers: copies and quorums, consensus, shards and hash rings, transactions across machines, messages that arrive twice, and failover across regions. Every idea is a picture first, with a plain explanation and the arithmetic under it.</p>
+      <div class="actions">
+        <a class="btn btn--solid" href="01-why-distributed-is-hard/">Start with Part 1</a>
+        <a class="btn" href="https://github.com/mortezakiadi/Distributed-Systems-">See the repo</a>
+      </div>
+    </div>
+    <svg class="sketch" viewBox="0 0 480 370" role="img" aria-labelledby="sk-title sk-desc">
+<title id="sk-title">The series as steps</title><desc id="sk-desc">Five sticky notes climb like stairs: foundations, replicating data, splitting data, coordinating work, and surviving failure. A red arrow says: assume it will fail, then design.</desc>
+<defs><filter id="rough" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="7" result="noise"/><feDisplacementMap in="SourceGraphic" in2="noise" scale="3.2" xChannelSelector="R" yChannelSelector="G"/></filter></defs>
+<rect class="pop f-yellow" style="--d:0.30s" x="16" y="296" width="196" height="60" transform="rotate(-2 114 326)"/>
+<path class="draw" pathLength="1" style="--d:0.00s" d="M10 292 L214 290 L216 358 L11 360 Z"/>
+<text class="n pop" style="--d:0.35s" x="26" y="333">1</text>
+<text class="t pop" style="--d:0.35s" x="52" y="320">Foundations</text>
+<text class="s pop" style="--d:0.35s" x="52" y="342">failure, time, liveness</text>
+<rect class="pop f-blue" style="--d:0.50s" x="72" y="224" width="196" height="60" transform="rotate(1.5 170 254)"/>
+<path class="draw" pathLength="1" style="--d:0.15s" d="M66 220 L270 218 L272 286 L67 288 Z"/>
+<text class="n pop" style="--d:0.55s" x="82" y="261">2</text>
+<text class="t pop" style="--d:0.55s" x="108" y="248">Replicate</text>
+<text class="s pop" style="--d:0.55s" x="108" y="270">copies, quorums, Raft</text>
+<rect class="pop f-green" style="--d:0.70s" x="128" y="152" width="196" height="60" transform="rotate(-1.5 226 182)"/>
+<path class="draw" pathLength="1" style="--d:0.30s" d="M122 148 L326 146 L328 214 L123 216 Z"/>
+<text class="n pop" style="--d:0.75s" x="138" y="189">3</text>
+<text class="t pop" style="--d:0.75s" x="164" y="176">Split</text>
+<text class="s pop" style="--d:0.75s" x="164" y="198">shards, hash rings</text>
+<rect class="pop f-pink" style="--d:0.90s" x="184" y="80" width="196" height="60" transform="rotate(2 282 110)"/>
+<path class="draw" pathLength="1" style="--d:0.45s" d="M178 76 L382 74 L384 142 L179 144 Z"/>
+<text class="n pop" style="--d:0.95s" x="194" y="117">4</text>
+<text class="t pop" style="--d:0.95s" x="220" y="104">Coordinate</text>
+<text class="s pop" style="--d:0.95s" x="220" y="126">2PC, sagas, CRDTs</text>
+<rect class="pop f-orange" style="--d:1.10s" x="240" y="8" width="196" height="60" transform="rotate(-1 338 38)"/>
+<path class="draw" pathLength="1" style="--d:0.60s" d="M234 4 L438 2 L440 70 L235 72 Z"/>
+<text class="n pop" style="--d:1.15s" x="250" y="45">5</text>
+<text class="t pop" style="--d:1.15s" x="276" y="32">Survive</text>
+<text class="s pop" style="--d:1.15s" x="276" y="54">retries, regions</text>
+<path class="draw red" pathLength="1" style="--d:1.3s" d="M300 300 C 380 290, 440 220, 452 96"/>
+<path class="draw red" pathLength="1" style="--d:1.6s" d="M438 110 L452 92 L466 110"/>
+<text class="note-text pop" style="--d:1.7s" x="246" y="330">assume it fails,</text>
+<text class="note-text pop" style="--d:1.7s" x="246" y="354">then design</text>
+</svg>
+  </header>
+  <section class="wrap wall" id="foundations" aria-labelledby="foundations-title">
+    <div class="wall-head">
+      <h2 id="foundations-title">Foundations</h2>
+      <p>What goes wrong when work is spread over machines, and how machines agree on time and on who is alive.</p>
+    </div>
+    <ul class="notes">
+      <li>
+        <a class="note note--yellow" style="--r:-2deg" href="01-why-distributed-is-hard/">
+          <span class="note-num">Part 1</span>
+          <span class="note-title">Why it is hard</span>
+          <span class="note-body">Partial failure, the five network faults, slow versus dead, failure models, the speed of light, and the eight fallacies.</span>
+          <span class="note-tags">7 diagrams</span>
+          <span class="note-cta">Read Part 1</span>
+        </a>
+      </li>
+      <li>
+        <a class="note note--blue" style="--r:1.5deg" href="02-time-and-order/">
+          <span class="note-num">Part 2</span>
+          <span class="note-title">Time and order</span>
+          <span class="note-body">Clock drift, last-write-wins data loss, Lamport clocks, vector clocks, hybrid clocks and TrueTime commit wait.</span>
+          <span class="note-tags">7 diagrams</span>
+          <span class="note-cta">Read Part 2</span>
+        </a>
+      </li>
+      <li>
+        <a class="note note--green" style="--r:-1deg" href="03-failure-detection/">
+          <span class="note-num">Part 3</span>
+          <span class="note-title">Failure detection</span>
+          <span class="note-body">Heartbeats, phi accrual, gossip, SWIM indirect probes, leases, and fencing tokens.</span>
+          <span class="note-tags">6 diagrams</span>
+          <span class="note-cta">Read Part 3</span>
+        </a>
+      </li>
+    </ul>
+  </section>
+  <section class="wrap wall" id="replicating" aria-labelledby="replicating-title">
+    <div class="wall-head">
+      <h2 id="replicating-title">Replicating data</h2>
+      <p>Keeping copies on several machines, what readers can see, and how a group agrees on one answer.</p>
+    </div>
+    <ul class="notes">
+      <li>
+        <a class="note note--orange" style="--r:2deg" href="04-replication/">
+          <span class="note-num">Part 4</span>
+          <span class="note-title">Replication</span>
+          <span class="note-body">Single, multi and leaderless replication, sync versus async, replication lag, session guarantees, failover and log shipping.</span>
+          <span class="note-tags">8 diagrams</span>
+          <span class="note-cta">Read Part 4</span>
+        </a>
+      </li>
+      <li>
+        <a class="note note--yellow" style="--r:-1.5deg" href="05-quorums-and-consistency/">
+          <span class="note-num">Part 5</span>
+          <span class="note-title">Quorums and consistency</span>
+          <span class="note-body">Quorum overlap, choosing N, W and R, read repair, hinted handoff, Merkle trees, consistency models, CAP and PACELC.</span>
+          <span class="note-tags">7 diagrams</span>
+          <span class="note-cta">Read Part 5</span>
+        </a>
+      </li>
+      <li>
+        <a class="note note--blue" style="--r:1deg" href="06-consensus/">
+          <span class="note-num">Part 6</span>
+          <span class="note-title">Consensus</span>
+          <span class="note-body">Majorities, Raft roles and terms, elections, log replication, partitions, Paxos and its family, and the cost of a write.</span>
+          <span class="note-tags">8 diagrams</span>
+          <span class="note-cta">Read Part 6</span>
+        </a>
+      </li>
+    </ul>
+  </section>
+  <section class="wrap wall" id="splitting" aria-labelledby="splitting-title">
+    <div class="wall-head">
+      <h2 id="splitting-title">Splitting data</h2>
+      <p>Spreading data that no single machine can hold, and moving as little of it as possible when machines come and go.</p>
+    </div>
+    <ul class="notes">
+      <li>
+        <a class="note note--pink" style="--r:-2deg" href="07-sharding/">
+          <span class="note-num">Part 7</span>
+          <span class="note-title">Sharding</span>
+          <span class="note-body">Range versus hash, hot keys, local and global indexes, routing, rebalancing and live shard moves.</span>
+          <span class="note-tags">7 diagrams</span>
+          <span class="note-cta">Read Part 7</span>
+        </a>
+      </li>
+      <li>
+        <a class="note note--orange" style="--r:1.5deg" href="08-consistent-hashing/">
+          <span class="note-num">Part 8</span>
+          <span class="note-title">Consistent hashing</span>
+          <span class="note-body">Why mod N fails, the ring, adding a machine, virtual nodes, replica placement, rendezvous, jump hash and bounded loads.</span>
+          <span class="note-tags">6 diagrams</span>
+          <span class="note-cta">Read Part 8</span>
+        </a>
+      </li>
+    </ul>
+  </section>
+  <section class="wrap wall" id="coordinating" aria-labelledby="coordinating-title">
+    <div class="wall-head">
+      <h2 id="coordinating-title">Coordinating work</h2>
+      <p>Changes that touch several machines, writes that collide, and messages that arrive twice.</p>
+    </div>
+    <ul class="notes">
+      <li>
+        <a class="note note--blue" style="--r:-1deg" href="09-distributed-transactions/">
+          <span class="note-num">Part 9</span>
+          <span class="note-title">Distributed transactions</span>
+          <span class="note-body">The all-or-nothing problem, two-phase commit, blocking, consensus-backed 2PC, cost, sagas, orchestration and the outbox.</span>
+          <span class="note-tags">8 diagrams</span>
+          <span class="note-cta">Read Part 9</span>
+        </a>
+      </li>
+      <li>
+        <a class="note note--green" style="--r:2deg" href="10-conflicts-and-crdts/">
+          <span class="note-num">Part 10</span>
+          <span class="note-title">Conflicts and CRDTs</span>
+          <span class="note-body">How conflicts arise, four ways to settle them, the shopping cart, G-Counters, the merge laws and observed-remove sets.</span>
+          <span class="note-tags">6 diagrams</span>
+          <span class="note-cta">Read Part 10</span>
+        </a>
+      </li>
+      <li>
+        <a class="note note--pink" style="--r:-1.5deg" href="11-messaging-and-delivery/">
+          <span class="note-num">Part 11</span>
+          <span class="note-title">Messaging and delivery</span>
+          <span class="note-body">Delivery promises, duplicates, idempotency keys, idempotent designs, partitioned logs, offsets, and queues versus logs.</span>
+          <span class="note-tags">7 diagrams</span>
+          <span class="note-cta">Read Part 11</span>
+        </a>
+      </li>
+    </ul>
+  </section>
+  <section class="wrap wall" id="surviving" aria-labelledby="surviving-title">
+    <div class="wall-head">
+      <h2 id="surviving-title">Surviving failure</h2>
+      <p>Keeping a service up when parts of it are slow, broken or a whole region away.</p>
+    </div>
+    <ul class="notes">
+      <li>
+        <a class="note note--yellow" style="--r:1deg" href="12-resilience-patterns/">
+          <span class="note-num">Part 12</span>
+          <span class="note-title">Resilience patterns</span>
+          <span class="note-body">Deadlines, retry storms, backoff and jitter, circuit breakers, tail latency, hedging, bulkheads and load shedding.</span>
+          <span class="note-tags">7 diagrams</span>
+          <span class="note-cta">Read Part 12</span>
+        </a>
+      </li>
+      <li>
+        <a class="note note--blue" style="--r:-2deg" href="13-multi-region-failover/">
+          <span class="note-num">Part 13</span>
+          <span class="note-title">Multi-region failover</span>
+          <span class="note-body">RPO and RTO, DR strategies, replication lag, active-passive versus active-active, failover time, witness regions and failover habits.</span>
+          <span class="note-tags">7 diagrams</span>
+          <span class="note-cta">Read Part 13</span>
+        </a>
+      </li>
+      <li>
+        <a class="note note--green" style="--r:1.5deg" href="14-putting-it-together/">
+          <span class="note-num">Part 14</span>
+          <span class="note-title">Putting it together</span>
+          <span class="note-body">A worked design for a global profile store, one write end to end, a failure walk-through and a ten-question checklist.</span>
+          <span class="note-tags">5 diagrams</span>
+          <span class="note-cta">Read Part 14</span>
+        </a>
+      </li>
+    </ul>
+  </section>
+  <footer class="wrap foot" id="about">
+    <div>
+      <h2>About the series</h2>
+      <p>I'm Morteza Kiadi. I build and explain the infrastructure behind AI, and I learn by drawing. These guides are my own notes, in my own words and pictures, on the ideas that every large system is built on: copies, splits, clocks, agreement and failure.</p>
+    </div>
+    <a class="note" href="https://mortezakiadi.github.io/aboutme/">
+      <span class="note-title">More of my work</span>
+      <span class="note-body">AI research notes, Kubernetes deep dives and platform designs.</span>
+      <span class="note-cta">Visit my page</span>
+    </a>
+  </footer>
+  <p class="wrap fine">Morteza Kiadi, 2026. The source for this site lives in the <a href="https://github.com/mortezakiadi/Distributed-Systems-">Distributed-Systems repo</a>.</p>
+</main>
+</body>
+</html>
